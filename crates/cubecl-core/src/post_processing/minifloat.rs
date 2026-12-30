@@ -11,9 +11,9 @@ use cubecl_ir::{
     },
     interfaces::TypedExt,
     prelude::*,
-    types::Fp8Format,
+    types::{Fp8Format, scalar::BFloat16Type},
 };
-use half::f16;
+use half::{bf16, f16};
 use pliron::r#type::TypeHandle;
 
 use crate::{self as cubecl, prelude::*};
@@ -206,6 +206,21 @@ fn fix_placed_nan<V: Size>(
     } else {
         values
     }
+}
+
+/// Narrows `f32` values whose low 16 bits are zero to `bf16` by keeping the high 16 bits of each
+/// lane, avoiding software round-to-nearest-even and NaN-quietening sequences on targets without
+/// native `f32 -> bf16` conversion.
+///
+/// # Assumptions
+///
+/// - Every lane of `values` is already exact in `bf16` (low 16 bits zero, including quiet NaNs
+///   such as `0x7FC0_0000` widened from `f16` `0x7E00`).
+#[cube]
+pub fn f32_exact_to_bf16<N: Size>(values: Vector<f32, N>) -> Vector<bf16, N> {
+    let bits = Vector::<u32, N>::reinterpret(values);
+    let high = Vector::<u16, N>::cast_from(bits >> Vector::new(u16::BITS));
+    Vector::<bf16, N>::reinterpret(high)
 }
 
 #[cube]
@@ -499,14 +514,24 @@ impl LowerMinifloatCast {
         let to_float = result_ty.scalar_ty(scope.ctx()).is_float(scope.ctx());
         if self.half && fp8_places_on_f16(format) && to_float {
             let lanes = N::__expand_value(scope);
-            if lanes.is_multiple_of(LANES_PER_WORD) {
+            let f16_value = if lanes.is_multiple_of(LANES_PER_WORD) {
                 let words = reinterpret_value(scope, value, words_type(scope));
-                return fp8_words_to_f16_exact::expand::<W, N>(scope, words.into(), format)
-                    .read_value(scope);
+                fp8_words_to_f16_exact::expand::<W, N>(scope, words.into(), format)
+                    .read_value(scope)
+            } else {
+                let bits = self.byte_lanes(scope, value);
+                fp8_bytes_to_f16_exact::expand::<N>(scope, bits.into(), format).read_value(scope)
+            };
+            if result_ty
+                .scalar_ty(scope.ctx())
+                .deref(scope.ctx())
+                .is::<BFloat16Type>()
+            {
+                let f32_value =
+                    cast_value(scope, f16_value, Vector::<f32, N>::__expand_as_type(scope));
+                return f32_exact_to_bf16::expand::<N>(scope, f32_value.into()).read_value(scope);
             }
-            let bits = self.byte_lanes(scope, value);
-            return fp8_bytes_to_f16_exact::expand::<N>(scope, bits.into(), format)
-                .read_value(scope);
+            return f16_value;
         }
         let bits = self.byte_lanes(scope, value);
         match format {

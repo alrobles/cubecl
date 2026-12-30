@@ -452,6 +452,29 @@ pub(crate) fn e4m3_decode_kernel() -> impl CubeKernel {
     )
 }
 
+/// One packed word of four `e4m3` codes cast to `bf16`: what an `e4m3` cache decoded into a `bf16`
+/// stage holds.
+#[cube(launch)]
+fn e4m3_decode_bf16(words: &[u32], out: &mut [Vector<bf16, Const<4>>]) {
+    let codes = Vector::<cubecl_core::e4m3, Const<4>>::reinterpret(words[ABSOLUTE_POS]);
+    out[ABSOLUTE_POS] = Vector::<bf16, Const<4>>::cast_from(codes);
+}
+
+pub(crate) fn e4m3_decode_bf16_kernel() -> impl CubeKernel {
+    let settings = KernelSettings::new(
+        *CubeDim::new_1d(32),
+        ExecutionMode::Unchecked,
+        AddressType::U32,
+    );
+    e4m3_decode_bf16::E4m3DecodeBf16::new(
+        settings,
+        device_properties(32),
+        Arc::new(TargetProperties::default()),
+        BufferCompilationArg { inplace: None },
+        BufferCompilationArg { inplace: None },
+    )
+}
+
 /// Four `f32` cast to `e4m3` and stored as one word: what a stage of probabilities beside `e4m3`
 /// values holds.
 #[cube(launch)]

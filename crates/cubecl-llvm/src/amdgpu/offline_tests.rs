@@ -3,11 +3,11 @@
 use crate::amdgpu::code_object::CodeObject;
 use crate::shared::offline_kernels::{
     Wait, bf16_math_kernel, byte_permutes_kernel, cdna_quantized_product_kernel,
-    cube_meeting_kernel, e4m3_decode_kernel, e4m3_encode_kernel, fence_poll_kernel,
-    fence_send_kernel, fragment_registers_kernel, keep_largest_kernel, manual_product_kernel,
-    narrow_input_scale_kernel, nested_calls_with_source_kernel, peer_tally_kernel,
-    pick_held_kernel, plane_moves_kernel, register_lines_kernel, relay_kernel, scale_held_kernel,
-    scale_kernel, tally_kernel, tile_product_in_plane, tile_product_kernel,
+    cube_meeting_kernel, e4m3_decode_bf16_kernel, e4m3_decode_kernel, e4m3_encode_kernel,
+    fence_poll_kernel, fence_send_kernel, fragment_registers_kernel, keep_largest_kernel,
+    manual_product_kernel, narrow_input_scale_kernel, nested_calls_with_source_kernel,
+    peer_tally_kernel, pick_held_kernel, plane_moves_kernel, register_lines_kernel, relay_kernel,
+    scale_held_kernel, scale_kernel, tally_kernel, tile_product_in_plane, tile_product_kernel,
     transposed_stage_product_kernel,
 };
 use crate::target::LlvmTarget;
@@ -286,6 +286,15 @@ fn e4m3_converts_on_the_part_where_it_is_ocp() {
         assert!(
             decode.contains("mul_f16"),
             "{arch}, emulated decode places through f16:\n{decode}"
+        );
+        let decode_bf16 = asm_of(e4m3_decode_bf16_kernel(), arch);
+        assert!(
+            decode_bf16.contains("mul_f16"),
+            "{arch}, emulated e4m3->bf16 places through f16:\n{decode_bf16}"
+        );
+        assert!(
+            !decode_bf16.contains("v_add3_u32") && !decode_bf16.contains("v_cmp_u_f32"),
+            "{arch}, emulated e4m3->bf16 must not emit software f32->bf16 rounding:\n{decode_bf16}"
         );
     }
 }
