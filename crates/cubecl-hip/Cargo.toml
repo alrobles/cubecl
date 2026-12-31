@@ -51,7 +51,7 @@ cubecl-core = { workspace = true, features = [
     "amd",
 ] }
 cubecl-cpp = { workspace = true, optional = true }
-cubecl-hip-sys = { version = "7.14.6085002" }
+cubecl-hip-sys = { git = "https://github.com/alrobles/cubecl-hip-sys.git", rev = "2a1e6d9c4d28b10cfd3611a37aa5bf33e9c23f31" }
 cubecl-llvm = { workspace = true, features = [
     "std",
     "amdgpu",
