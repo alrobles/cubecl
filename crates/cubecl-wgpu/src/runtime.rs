@@ -295,13 +295,32 @@ fn probe(backend: wgpu::Backend) -> Arc<[ListedAdapter]> {
     adapters
 }
 
+/// Adapters of `backend` that can open a logical compute device.
+///
+/// Headless data-center accelerators (e.g. NVIDIA A100/H100/V100 under Slurm)
+/// may appear in `vkEnumeratePhysicalDevices` via `nvidia_icd.json` even when
+/// logical Vulkan device creation fails (`Parent device is lost`).
+#[cfg(not(target_family = "wasm"))]
+async fn usable_adapters(
+    instance: &wgpu::Instance,
+    backend: wgpu::Backend,
+) -> alloc::vec::Vec<wgpu::Adapter> {
+    let mut usable = alloc::vec::Vec::new();
+    for adapter in instance.enumerate_adapters(backend.into()).await {
+        if backend::try_request_device(&adapter).await.is_ok() {
+            usable.push(adapter);
+        }
+    }
+    usable
+}
+
 /// Lists the adapters of `backend` through an instance of its own, dropped with them under the
 /// [`INSTANCES`] lock.
 #[cfg(not(target_family = "wasm"))]
 fn list_adapters(backend: wgpu::Backend) -> Arc<[ListedAdapter]> {
     let _instances = INSTANCES.lock();
     let instance = new_instance(backend, InstanceFlags::default());
-    let adapters = future::block_on(instance.enumerate_adapters(backend.into()));
+    let adapters = future::block_on(usable_adapters(&instance, backend));
     adapters
         .iter()
         .map(|adapter| ListedAdapter {
@@ -1155,7 +1174,7 @@ async fn select_from_adapter_list(
     // `OpenGL` calling a GPU `Other` makes it `Other(n)` there, not a discrete
     // GPU by another name. Anything looser selects adapters `find_device` says
     // the machine does not have, and two ids end up on one adapter.
-    let adapters = instance.enumerate_adapters(backend.into()).await;
+    let adapters = usable_adapters(instance, backend).await;
     let found = adapters
         .iter()
         .map(|adapter| adapter.get_info())
