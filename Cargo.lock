@@ -1264,12 +1264,10 @@ dependencies = [
 [[package]]
 name = "cubecl-hip-sys"
 version = "7.14.6085002"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c7a11dd1459e758d6d9fe29e0d414b404b309b9582f08b5d8d03b541cc45e65"
+source = "git+https://github.com/alrobles/cubecl-hip-sys.git?rev=2a1e6d9c4d28b10cfd3611a37aa5bf33e9c23f31#2a1e6d9c4d28b10cfd3611a37aa5bf33e9c23f31"
 dependencies = [
  "libc",
  "libloading 0.8.9",
- "regex",
 ]
 
 [[package]]
